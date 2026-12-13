@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ur">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tasveer Studio — Free AI Image Generator</title>
+<style>
+  :root{--bg:#0d0b08;--card:#1a160f;--line:#33291a;--text:#f5ead6;--muted:#b8a888;--accent:#f0a832}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--text)}
+  header{padding:20px;text-align:center} h1{margin:0;color:var(--accent)}
+  main{max-width:980px;margin:auto;padding:16px;display:grid;gap:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+  textarea,input,select{width:100%;background:#100d08;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px}
+  .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
+  button{background:var(--accent);color:#1a1206;border:0;border-radius:10px;padding:12px 18px;font-weight:700;cursor:pointer}
+  button.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+  #gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+  figure{margin:0} img{width:100%;border-radius:12px;display:block}
+  figcaption{font-size:12px;color:var(--muted);margin-top:6px;word-break:break-word}
+  #status{color:var(--muted);min-height:20px}
+  label{font-size:13px;color:var(--muted);display:block;margin-bottom:4px}
+</style>
+</head>
+<body>
+<header><h1>Tasveer Studio</h1><p>Free AI Image Generator — saaray providers, ek studio</p></header>
+<main>
+  <section class="card">
+    <label>Prompt (jo image banani hai, tafseel se likho)</label>
+    <textarea id="prompt" rows="3" placeholder="a cinematic portrait of a young man, golden hour light, photorealistic"></textarea>
+    <div class="row">
+      <div><label>Style</label><select id="style">
+        <option value="">None</option><option>photorealistic, ultra detailed</option>
+        <option>cinematic film still, dramatic lighting</option><option>anime style, vibrant</option>
+        <option>digital art, concept art</option><option>3d render, octane render</option>
+        <option>minimal logo design, vector</option><option>fashion editorial photography</option>
+        <option>character reference sheet, turnaround views</option><option>watercolor painting</option>
+      </select></div>
+      <div><label>Size</label><select id="size">
+        <option value="1024x1024">Square 1:1</option><option value="768x1024">Portrait 3:4</option>
+        <option value="1024x768">Landscape 4:3</option><option value="576x1024">Story 9:16</option>
+        <option value="1024x576">Wide 16:9</option>
+      </select></div>
+      <div><label>Kitni images</label><select id="count"><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
+      <div><label>Provider</label><select id="provider">
+        <option value="auto">Auto (best available)</option><option value="cloudflare">Cloudflare FLUX</option>
+        <option value="pollinations">Pollinations (free backup)</option>
+      </select></div>
+    </div>
+    <div class="row">
+      <button id="generate">Image Banao</button>
+      <button class="ghost" id="surprise">Surprise Prompt</button>
+    </div>
+    <p id="status"></p>
+  </section>
+
+  <section class="card">
+    <h3>Settings — apni keys (sirf tumharay browser mein save hoti hain)</h3>
+    <div class="row">
+      <div><label>Cloudflare Account ID</label><input id="cfId" placeholder="account id"></div>
+      <div><label>Cloudflare API Token</label><input id="cfToken" type="password" placeholder="api token"></div>
+    </div>
+    <p style="color:var(--muted);font-size:13px">Cloudflare free key lagao to roz ~170 FLUX images 1024 par free. Bina key ke Pollinations backup chalega (size chota, thoda slow).</p>
+    <button class="ghost" id="saveKeys">Keys Save Karo</button>
+  </section>
+
+  <section class="card"><h3>Gallery</h3><div id="gallery"></div></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const surprises = [
+  "a majestic lion king portrait, golden savanna light, photorealistic",
+  "futuristic city in the rain, neon reflections, cinematic",
+  "a cozy mountain cabin at sunset, warm windows, digital art",
+  "fashion editorial model in emerald gown, studio light",
+  "anime girl with cherry blossoms, vibrant colors",
+  "ancient temple in jungle mist, adventure movie still"
+];
+for (const k of ["cfId","cfToken"]) $(k).value = localStorage.getItem("tasveer_"+k) || "";
+$("saveKeys").onclick = () => {
+  for (const k of ["cfId","cfToken"]) localStorage.setItem("tasveer_"+k, $(k).value.trim());
+  $("status").textContent = "Keys save ho gayin (sirf is browser mein).";
+};
+$("surprise").onclick = () => $("prompt").value = surprises[Math.floor(Math.random()*surprises.length)];
+
+async function viaPollinations(prompt,w,h,seed){
+  const pw = Math.min(768,w), ph = Math.round(pw*h/w);
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${pw}&height=${ph}&seed=${seed}&nologo=true`;
+  const res = await fetch(url);
+  if(!res.ok) throw new Error("Pollinations limit/error: "+res.status+" — thodi dair ruk kar dobara try karo.");
+  return URL.createObjectURL(await res.blob());
+}
+async function viaCloudflare(prompt,w,h,seed){
+  const id=$("cfId").value.trim(), token=$("cfToken").value.trim();
+  if(!id||!token) throw new Error("Cloudflare key nahi lagi hui.");
+  const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${id}/ai/run/@cf/black-forest-labs/flux-1-schnell`,{
+    method:"POST",
+    headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json"},
+    body:JSON.stringify({prompt,width:w,height:h,seed,steps:4})
+  });
+  if(!res.ok) throw new Error("Cloudflare error: "+res.status);
+  const data = await res.json();
+  return "data:image/png;base64,"+data.result.image;
+}
+$("generate").onclick = async () => {
+  const base = $("prompt").value.trim();
+  if(!base){ $("status").textContent="Pehle prompt likho."; return; }
+  const prompt = base + ($("style").value ? ", "+$("style").value : "");
+  const [w,h] = $("size").value.split("x").map(Number);
+  const count = Number($("count").value), mode = $("provider").value;
+  $("generate").disabled = true;
+  for(let i=0;i<count;i++){
+    const seed = Math.floor(Math.random()*1e9);
+    $("status").textContent = `Image ${i+1}/${count} ban rahi hai...`;
+    try{
+      let src, used;
+      if(mode==="pollinations"){ src = await viaPollinations(prompt,w,h,seed); used="Pollinations"; }
+      else{
+        try{ src = await viaCloudflare(prompt,w,h,seed); used="Cloudflare FLUX"; }
+        catch(e){ if(mode==="cloudflare") throw e; src = await viaPollinations(prompt,w,h,seed); used="Pollinations (fallback)"; }
+      }
+      const fig=document.createElement("figure");
+      fig.innerHTML=`<img src="${src}"><figcaption>${used} · seed ${seed}<br>${prompt}<br><a href="${src}" download="tasveer-${seed}.png" style="color:var(--accent)">Download</a></figcaption>`;
+      $("gallery").prepend(fig);
+    }catch(e){ $("status").textContent = e.message; break; }
+  }
+  $("status").textContent = "Ho gaya.";
+  $("generate").disabled = false;
+};
+</script>
+</body>
+</html>
